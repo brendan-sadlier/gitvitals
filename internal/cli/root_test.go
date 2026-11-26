@@ -15,5 +15,5 @@ func TestNewRootCommandRuns(t *testing.T) {
 	cmd.SetArgs([]string{"--help"})
 
 	require.NoError(t, cmd.Execute())
-	require.Contains(t, out.String(), "gitvitals")
+	require.Contains(t, out.String(), "Analyse the health of a Git repository\n\n")
 }
