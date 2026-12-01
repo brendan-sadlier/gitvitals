@@ -5,9 +5,11 @@ COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -s -w -X $(PKG)/internal/cli.version=$(VERSION) -X $(PKG)/internal/cli.commit=$(COMMIT) -X $(PKG)/internal/cli.date=$(DATE)
 
-.PHONY: all build test vet lint fmt tidy clean
+.PHONY: all pre-commit build test vet lint fmt tidy clean
 
 all: fmt vet lint test build
+
+pre-commit: test vet lint fmt
 
 build:
 	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/$(BINARY) ./cmd/gitvitals
