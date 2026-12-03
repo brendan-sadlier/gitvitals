@@ -10,6 +10,7 @@ import (
 	"github.com/brendan-sadlier/gitvitals/internal/config"
 	"github.com/brendan-sadlier/gitvitals/internal/git"
 	"github.com/brendan-sadlier/gitvitals/internal/report"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

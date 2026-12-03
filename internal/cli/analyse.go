@@ -5,6 +5,7 @@ import (
 	"github.com/brendan-sadlier/gitvitals/internal/findings"
 	"github.com/brendan-sadlier/gitvitals/internal/git"
 	"github.com/brendan-sadlier/gitvitals/internal/report"
+
 	"github.com/spf13/cobra"
 )
 

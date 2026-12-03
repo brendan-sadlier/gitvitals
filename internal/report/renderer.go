@@ -1,3 +1,4 @@
+// Package report provides a Renderer interface and implementations for different output formats.
 package report
 
 import (

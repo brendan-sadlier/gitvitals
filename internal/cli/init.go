@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/brendan-sadlier/gitvitals/internal/config"
+
 	"github.com/spf13/cobra"
 )
 

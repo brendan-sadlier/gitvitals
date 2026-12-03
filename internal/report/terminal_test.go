@@ -9,6 +9,7 @@ import (
 
 	"github.com/brendan-sadlier/gitvitals/internal/analyzer"
 	"github.com/brendan-sadlier/gitvitals/internal/findings"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

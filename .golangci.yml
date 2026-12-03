@@ -17,8 +17,6 @@ linters:
     - unparam
     - usestdlibvars
   settings:
-    misspell:
-      locale: UK            # matches "analyse" / "colour" spelling
     gosec:
       excludes:
         - G204              # exec of git with argument lists is by design

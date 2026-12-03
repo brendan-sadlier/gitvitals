@@ -2,6 +2,7 @@ package cli
 
 import (
 	"github.com/brendan-sadlier/gitvitals/internal/git"
+
 	"github.com/spf13/cobra"
 )
 
