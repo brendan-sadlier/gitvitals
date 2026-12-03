@@ -2,18 +2,159 @@ package cli
 
 import (
 	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
 
+	"github.com/brendan-sadlier/gitvitals/internal/config"
+	"github.com/brendan-sadlier/gitvitals/internal/git"
+	"github.com/brendan-sadlier/gitvitals/internal/report"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestNewRootCommandRuns(t *testing.T) {
+func execute(t *testing.T, args ...string) (string, error) {
+	t.Helper()
 	cmd := NewRootCommand()
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
-	cmd.SetArgs([]string{"--help"})
+	cmd.SetArgs(args)
+	err := cmd.ExecuteContext(t.Context())
+	return out.String(), err
+}
 
-	require.NoError(t, cmd.Execute())
-	require.Contains(t, out.String(), "Analyse the health of a Git repository\n\n")
+func newRepo(t *testing.T) string {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "README.md"), []byte("hi"), 0o644))
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main"},
+		{"add", "-A"},
+		{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+			"commit", "-q", "-m", "init"},
+	} {
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, string(out))
+	}
+	return dir
+}
+
+func TestHelp(t *testing.T) {
+	out, err := execute(t, "--help")
+	require.NoError(t, err)
+	for _, want := range []string{"analyse", "hygiene", "init", "config", "version", "--no-color", "--severity"} {
+		assert.Contains(t, out, want)
+	}
+}
+
+func TestVersion(t *testing.T) {
+	out, err := execute(t, "version")
+	require.NoError(t, err)
+	assert.Regexp(t, `^gitvitals \S+ \(commit \S+, built \S+\)\n$`, out)
+}
+
+func TestAnalysePrintsReport(t *testing.T) {
+	dir := newRepo(t)
+	for _, sub := range []string{"analyse", "analyze", "hygiene"} {
+		t.Run(sub, func(t *testing.T) {
+			out, err := execute(t, sub, dir, "--no-color")
+			require.NoError(t, err)
+			assert.Contains(t, out, "GitVitals report")
+			assert.Contains(t, out, "Branch:     main")
+			assert.Contains(t, out, "GV000")
+			assert.Contains(t, out, "1 tracked file(s) inspected")
+			assert.NotContains(t, out, "\x1b[")
+		})
+	}
+}
+
+func TestAnalyseNotARepo(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	dir := t.TempDir()
+	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(dir))
+	_, err := execute(t, "analyse", dir)
+	require.ErrorIs(t, err, git.ErrNotRepository)
+}
+
+func TestAnalyseInvalidSeverityFlag(t *testing.T) {
+	_, err := execute(t, "analyse", newRepo(t), "--severity", "loud")
+	require.ErrorContains(t, err, "reporting.min_severity")
+}
+
+func TestAnalyseJSONNotYetImplemented(t *testing.T) {
+	_, err := execute(t, "analyse", newRepo(t), "--format", "json")
+	require.ErrorIs(t, err, report.ErrNotImplemented)
+}
+
+func TestAnalyseFlagsOverrideRepoConfig(t *testing.T) {
+	dir := newRepo(t)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, config.FileName),
+		[]byte("version: 1\nreporting:\n  min_severity: high\n"), 0o644))
+
+	out, err := execute(t, "analyse", dir)
+	require.NoError(t, err)
+	assert.Contains(t, out, "No findings at or above high.", "file beats default")
+	assert.Contains(t, out, "1 finding(s) below high hidden")
+
+	out, err = execute(t, "analyse", dir, "--severity", "info")
+	require.NoError(t, err)
+	assert.Contains(t, out, "GV000", "flag beats file")
+}
+
+func TestAnalyseExplicitConfigMustExist(t *testing.T) {
+	_, err := execute(t, "analyse", newRepo(t), "--config", filepath.Join(t.TempDir(), "missing.yml"))
+	require.Error(t, err)
+}
+
+func TestAnalyseInvalidConfigFile(t *testing.T) {
+	dir := newRepo(t)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, config.FileName), []byte("bogus: 1\n"), 0o644))
+	_, err := execute(t, "analyse", dir)
+	require.Error(t, err)
+}
+
+func TestInit(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, config.FileName)
+
+	out, err := execute(t, "init", dir)
+	require.NoError(t, err)
+	assert.Contains(t, out, "Wrote")
+	cfg, err := config.Load(target)
+	require.NoError(t, err, "written file is a valid config")
+	assert.Equal(t, config.Default().Reporting, cfg.Reporting)
+
+	require.NoError(t, os.WriteFile(target, []byte("custom"), 0o644))
+	_, err = execute(t, "init", dir)
+	require.ErrorContains(t, err, "already exists")
+	b, _ := os.ReadFile(target)
+	assert.Equal(t, "custom", string(b), "existing file untouched")
+
+	_, err = execute(t, "init", dir, "--force")
+	require.NoError(t, err)
+	_, err = config.Load(target)
+	require.NoError(t, err)
+}
+
+func TestConfigShow(t *testing.T) {
+	dir := newRepo(t)
+	out, err := execute(t, "config", "show", dir)
+	require.NoError(t, err)
+	assert.Contains(t, out, "version: 1")
+	assert.Contains(t, out, "format: terminal")
+
+	out, err = execute(t, "config", "show", dir, "--format", "json", "--severity", "high")
+	require.NoError(t, err)
+	assert.Contains(t, out, "format: json")
+	assert.Contains(t, out, "min_severity: high")
 }
