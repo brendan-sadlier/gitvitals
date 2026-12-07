@@ -8,12 +8,9 @@ import (
 	"github.com/brendan-sadlier/gitvitals/internal/scanners/hygiene"
 )
 
-// allScanners lists every built-in scanner. Phase 4 replaces the placeholder
-// with the GV001–GV005 rules.
+// allScanners lists every built-in scanner.
 func allScanners() []analyzer.Scanner {
-	return []analyzer.Scanner{
-		hygiene.NewPlaceholder(),
-	}
+	return hygiene.Scanners()
 }
 
 // newRegistry registers all scanners, disabling any outside categories

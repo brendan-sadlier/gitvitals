@@ -10,6 +10,7 @@ import (
 	"github.com/brendan-sadlier/gitvitals/internal/config"
 	"github.com/brendan-sadlier/gitvitals/internal/git"
 	"github.com/brendan-sadlier/gitvitals/internal/report"
+	"github.com/brendan-sadlier/gitvitals/internal/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -70,8 +71,9 @@ func TestAnalysePrintsReport(t *testing.T) {
 			require.NoError(t, err)
 			assert.Contains(t, out, "GitVitals report")
 			assert.Contains(t, out, "Branch:     main")
-			assert.Contains(t, out, "GV000")
-			assert.Contains(t, out, "1 tracked file(s) inspected")
+			assert.Contains(t, out, "GV004")
+			assert.Contains(t, out, "GV005")
+			assert.NotContains(t, out, "GV003")
 			assert.NotContains(t, out, "\x1b[")
 		})
 	}
@@ -105,11 +107,11 @@ func TestAnalyseFlagsOverrideRepoConfig(t *testing.T) {
 	out, err := execute(t, "analyse", dir)
 	require.NoError(t, err)
 	assert.Contains(t, out, "No findings at or above high.", "file beats default")
-	assert.Contains(t, out, "1 finding(s) below high hidden")
+	assert.Contains(t, out, "2 finding(s) below high hidden")
 
 	out, err = execute(t, "analyse", dir, "--severity", "info")
 	require.NoError(t, err)
-	assert.Contains(t, out, "GV000", "flag beats file")
+	assert.Contains(t, out, "GV004", "flag beats file")
 }
 
 func TestAnalyseExplicitConfigMustExist(t *testing.T) {
@@ -158,4 +160,17 @@ func TestConfigShow(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "format: json")
 	assert.Contains(t, out, "min_severity: high")
+}
+
+func TestAnalyseProblematicFixture(t *testing.T) {
+	out, err := execute(t, "analyse", testutil.Fixture(t, testutil.FixtureProblematic), "--no-color")
+	require.NoError(t, err)
+	for _, want := range []string{
+		"[HIGH] GV002", "Where: .env", "Where: config/.env.production",
+		"[MEDIUM] GV001", "Where: assets/video.bin", "11.0 MiB",
+	} {
+		assert.Contains(t, out, want)
+	}
+	assert.NotContains(t, out, "API_KEY=dummy", ".env contents never printed")
+	assert.NotContains(t, out, "vendor/.env", "default exclusions applied")
 }
