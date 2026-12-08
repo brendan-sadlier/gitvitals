@@ -1,0 +1,36 @@
+# Example GitVitals configuration. Copy to .gitvitals.yml at the repo root,
+# or generate one with `gitvitals init`. Every key is optional.
+version: 1
+
+analysis:
+  workers: 4                # scanners run in parallel (>= 1)
+
+rules:
+  GV001:                    # large tracked files
+    enabled: true
+    severity: medium
+    max_file_size_mb: 10
+  GV002:                    # committed .env files
+    severity: high
+  GV003:                    # missing README
+    severity: low
+  GV004:                    # missing LICENSE
+    enabled: false          # e.g. for private/internal repos
+  GV005:                    # missing .gitignore
+    severity: medium
+
+reporting:
+  format: terminal          # terminal | json
+  min_severity: info        # display filter only
+  no_color: false
+
+ci:
+  enabled: false            # same as --ci
+  fail_on: high             # exit 2 if any finding >= this
+
+exclusions:
+  paths:
+    - vendor/
+    - node_modules/
+    - "*.min.js"
+    - "docs/**/*.png"

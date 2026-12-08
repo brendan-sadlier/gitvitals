@@ -1,0 +1,51 @@
+version: 2
+
+project_name: gitvitals
+
+before:
+  hooks:
+    - go mod tidy
+    - go test ./...
+
+builds:
+  - id: gitvitals
+    main: ./cmd/gitvitals
+    binary: gitvitals
+    env:
+      - CGO_ENABLED=0
+    goos: [ linux, darwin, windows ]
+    goarch: [ amd64, arm64 ]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/brendan-sadlier/gitvitals/internal/cli.version={{ .Version }}
+      - -X github.com/brendan-sadlier/gitvitals/internal/cli.commit={{ .ShortCommit }}
+      - -X github.com/brendan-sadlier/gitvitals/internal/cli.date={{ .Date }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - formats: [ tar.gz ]
+    format_overrides:
+      - goos: windows
+        formats: [ zip ]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+      - .gitvitals.example.yml
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+
+release:
+  draft: false
+  prerelease: auto

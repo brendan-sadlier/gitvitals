@@ -5,7 +5,7 @@ COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -s -w -X $(PKG)/internal/cli.version=$(VERSION) -X $(PKG)/internal/cli.commit=$(COMMIT) -X $(PKG)/internal/cli.date=$(DATE)
 
-.PHONY: all pre-commit build test vet lint fmt tidy clean
+.PHONY: all pre-commit build test vet lint fmt tidy clean snapshot release-check
 
 all: fmt vet lint test build
 
@@ -32,3 +32,9 @@ tidy:
 
 clean:
 	rm -rf bin/
+
+snapshot:
+	goreleaser release --snapshot --clean
+
+release-check:
+	goreleaser check

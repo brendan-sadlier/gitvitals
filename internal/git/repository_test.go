@@ -94,6 +94,18 @@ func TestDiscoverNotARepo(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotRepository)
 }
 
+func TestTrackedFilesUseForwardSlashes(t *testing.T) {
+	dir := newRepo(t, map[string]string{"a/b/c.txt": "x"})
+	repo, err := Discover(t.Context(), dir)
+	require.NoError(t, err)
+	files, err := repo.TrackedFiles(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a/b/c.txt"}, files)
+	size, err := repo.FileSize("a/b/c.txt") // forward slashes accepted on Windows too
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, size)
+}
+
 func TestDiscoverBareRepo(t *testing.T) {
 	requireGit(t)
 	dir := t.TempDir()
