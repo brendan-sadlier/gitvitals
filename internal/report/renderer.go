@@ -32,7 +32,7 @@ func New(format string, opts Options) (Renderer, error) {
 	case config.FormatTerminal:
 		return NewTerminal(opts), nil
 	case config.FormatJSON:
-		return nil, fmt.Errorf("json output: %w (planned for Phase 5)", ErrNotImplemented)
+		return NewJSON(opts), nil
 	default:
 		return nil, fmt.Errorf("unknown format %q", format)
 	}

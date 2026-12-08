@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"fmt"
+
 	"github.com/brendan-sadlier/gitvitals/internal/analyzer"
 	"github.com/brendan-sadlier/gitvitals/internal/findings"
 	"github.com/brendan-sadlier/gitvitals/internal/git"
@@ -34,6 +36,12 @@ func newHygieneCommand(opts *globalOptions) *cobra.Command {
 
 // runAnalysis discovers the repo, loads config, runs scanners and renders.
 // If categories is non-empty, only scanners in those categories run.
+//
+// The report is always written first. After that:
+//   - scanner failures return *ScannerFailureError (exit 1)
+//   - in CI mode, findings at or above ci.fail_on return *ThresholdError (exit 2)
+//
+// --severity only affects what is displayed. The CI threshold checks every finding.
 func runAnalysis(cmd *cobra.Command, opts *globalOptions, path string, categories ...findings.Category) error {
 	ctx := cmd.Context()
 
@@ -45,6 +53,15 @@ func runAnalysis(cmd *cobra.Command, opts *globalOptions, path string, categorie
 	if err != nil {
 		return err
 	}
+	out := cmd.OutOrStdout()
+	// Build the renderer before scanning so a bad format fails fast.
+	renderer, err := report.New(cfg.Reporting.Format, report.Options{
+		MinSeverity: cfg.MinSeverity(),
+		Color:       report.ColorEnabled(out, cfg.Reporting.NoColor),
+	})
+	if err != nil {
+		return err
+	}
 	reg, err := newRegistry(categories...)
 	if err != nil {
 		return err
@@ -53,14 +70,17 @@ func runAnalysis(cmd *cobra.Command, opts *globalOptions, path string, categorie
 	if err != nil {
 		return err
 	}
-
-	out := cmd.OutOrStdout()
-	renderer, err := report.New(cfg.Reporting.Format, report.Options{
-		MinSeverity: cfg.MinSeverity(),
-		Color:       report.ColorEnabled(out, cfg.Reporting.NoColor),
-	})
-	if err != nil {
-		return err
+	if err := renderer.Render(out, res); err != nil {
+		return fmt.Errorf("render report: %w", err)
 	}
-	return renderer.Render(out, res)
+
+	if n := len(res.ScannerErrors); n > 0 {
+		return &ScannerFailureError{Count: n}
+	}
+	if cfg.CI.Enabled {
+		if n := len(res.Findings.Filter(cfg.FailOn())); n > 0 {
+			return &ThresholdError{FailOn: cfg.FailOn(), Count: n}
+		}
+	}
+	return nil
 }

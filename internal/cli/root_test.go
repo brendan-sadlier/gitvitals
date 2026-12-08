@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,7 +11,6 @@ import (
 
 	"github.com/brendan-sadlier/gitvitals/internal/config"
 	"github.com/brendan-sadlier/gitvitals/internal/git"
-	"github.com/brendan-sadlier/gitvitals/internal/report"
 	"github.com/brendan-sadlier/gitvitals/internal/testutil"
 
 	"github.com/stretchr/testify/assert"
@@ -18,12 +19,16 @@ import (
 
 func execute(t *testing.T, args ...string) (string, error) {
 	t.Helper()
+	return executeCtx(t.Context(), args...)
+}
+
+func executeCtx(ctx context.Context, args ...string) (string, error) {
 	cmd := NewRootCommand()
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
 	cmd.SetArgs(args)
-	err := cmd.ExecuteContext(t.Context())
+	err := cmd.ExecuteContext(ctx)
 	return out.String(), err
 }
 
@@ -94,9 +99,95 @@ func TestAnalyseInvalidSeverityFlag(t *testing.T) {
 	require.ErrorContains(t, err, "reporting.min_severity")
 }
 
-func TestAnalyseJSONNotYetImplemented(t *testing.T) {
-	_, err := execute(t, "analyse", newRepo(t), "--format", "json")
-	require.ErrorIs(t, err, report.ErrNotImplemented)
+func TestAnalyseJSON(t *testing.T) {
+	out, err := execute(t, "analyse", testutil.Fixture(t, testutil.FixtureProblematic), "--format", "json")
+	require.NoError(t, err)
+
+	var doc struct {
+		SchemaVersion string `json:"schema_version"`
+		Branch        string `json:"branch"`
+		Findings      []struct {
+			RuleID   string `json:"rule_id"`
+			File     string `json:"file"`
+			Severity string `json:"severity"`
+		} `json:"findings"`
+		Errors []any `json:"errors"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &doc), out)
+	assert.Equal(t, "1", doc.SchemaVersion)
+	assert.Equal(t, "main", doc.Branch)
+	assert.Len(t, doc.Findings, 3)
+	assert.Empty(t, doc.Errors)
+	assert.NotContains(t, out, "\x1b[", "JSON never contains colour codes")
+}
+
+func TestAnalyseJSONSeverityFilter(t *testing.T) {
+	out, err := execute(t, "analyse", testutil.Fixture(t, testutil.FixtureProblematic),
+		"--format", "json", "--severity", "high")
+	require.NoError(t, err)
+	assert.NotContains(t, out, `"GV001"`)
+	assert.Contains(t, out, `"GV002"`)
+	assert.Contains(t, out, `"total": 3`)
+}
+
+func TestAnalyseInvalidFormat(t *testing.T) {
+	_, err := execute(t, "analyse", newRepo(t), "--format", "xml")
+	require.ErrorContains(t, err, "reporting.format")
+}
+
+func TestCIThreshold(t *testing.T) {
+	problematic := testutil.Fixture(t, testutil.FixtureProblematic) // GV002 high, GV001 medium
+	clean := testutil.Fixture(t, testutil.FixtureClean)
+
+	tests := []struct {
+		name          string
+		args          []string
+		wantThreshold bool
+	}{
+		{"no ci flag", []string{"analyse", problematic}, false},
+		{"ci default high", []string{"analyse", problematic, "--ci"}, true},
+		{"fail-on implies ci", []string{"analyse", problematic, "--fail-on", "critical"}, false},
+		{"fail-on medium", []string{"analyse", problematic, "--fail-on", "medium"}, true},
+		{"clean repo", []string{"analyse", clean, "--ci", "--fail-on", "info"}, false},
+		{"severity filter does not affect threshold",
+			[]string{"analyse", problematic, "--ci", "--severity", "critical"}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out, err := execute(t, tt.args...)
+			if !tt.wantThreshold {
+				require.NoError(t, err)
+				return
+			}
+			var te *ThresholdError
+			require.ErrorAs(t, err, &te)
+			assert.NotEmpty(t, out, "report is written before the threshold error")
+		})
+	}
+}
+
+func TestCIThresholdFromConfigFile(t *testing.T) {
+	dir := testutil.Fixture(t, testutil.FixtureProblematic)
+	cfgPath := filepath.Join(t.TempDir(), "ci.yml")
+	require.NoError(t, os.WriteFile(cfgPath, []byte("version: 1\nci:\n  enabled: true\n  fail_on: medium\n"), 0o600))
+
+	_, err := execute(t, "analyse", dir, "--config", cfgPath)
+	var te *ThresholdError
+	require.ErrorAs(t, err, &te)
+	assert.Equal(t, 3, te.Count, "two GV002 findings plus one GV001")
+}
+
+func TestInvalidFailOn(t *testing.T) {
+	_, err := execute(t, "analyse", newRepo(t), "--fail-on", "sometimes")
+	require.ErrorContains(t, err, "ci.fail_on")
+}
+
+func TestAnalyseCancelledContext(t *testing.T) {
+	dir := newRepo(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := executeCtx(ctx, "analyse", dir)
+	require.ErrorIs(t, err, context.Canceled)
 }
 
 func TestAnalyseFlagsOverrideRepoConfig(t *testing.T) {

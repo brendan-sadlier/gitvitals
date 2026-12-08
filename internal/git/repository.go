@@ -47,14 +47,21 @@ func Discover(ctx context.Context, path string) (*Repository, error) {
 
 	bare, err := r.run(ctx, abs, "rev-parse", "--is-bare-repository")
 	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
 		return nil, fmt.Errorf("%w: %s", ErrNotRepository, abs)
 	}
+
 	if strings.TrimSpace(bare) == "true" {
 		return nil, fmt.Errorf("%w: %s", ErrBareRepository, abs)
 	}
 
 	top, err := r.run(ctx, abs, "rev-parse", "--show-toplevel")
 	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
 		return nil, fmt.Errorf("%w: %s", ErrNotRepository, abs)
 	}
 	r.root = filepath.Clean(filepath.FromSlash(strings.TrimSpace(top)))

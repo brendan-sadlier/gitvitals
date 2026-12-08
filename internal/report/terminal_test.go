@@ -110,9 +110,6 @@ func TestNewRenderer(t *testing.T) {
 	require.NoError(t, err)
 	assert.IsType(t, &Terminal{}, r)
 
-	_, err = New("json", Options{})
-	require.ErrorIs(t, err, ErrNotImplemented)
-
 	_, err = New("xml", Options{})
 	require.Error(t, err)
 }

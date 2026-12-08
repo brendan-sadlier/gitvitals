@@ -16,6 +16,8 @@ type globalOptions struct {
 	format     string
 	severity   string
 	noColour   bool
+	ci         bool
+	failOn     string
 }
 
 // NewRootCommand creates the root command for the gitvitals CLI.
@@ -35,6 +37,8 @@ func NewRootCommand() *cobra.Command {
 	pf.BoolVar(&opts.noColour, "no-color", false, "disable coloured output (also respects NO_COLOR)")
 	pf.BoolVar(&opts.noColour, "no-colour", false, "alias for --no-color")
 	_ = pf.MarkHidden("no-colour")
+	pf.BoolVar(&opts.ci, "ci", false, "exit with code 2 if any finding is at or above the CI threshold")
+	pf.StringVar(&opts.failOn, "fail-on", "high", "CI threshold severity (implies --ci): info | low | medium | high | critical")
 
 	cmd.AddCommand(
 		newAnalyseCommand(opts),
@@ -59,6 +63,12 @@ func (o *globalOptions) overrides(cmd *cobra.Command) config.Overrides {
 	}
 	if f.Changed("no-color") || f.Changed("no-colour") {
 		ov.NoColor = &o.noColour
+	}
+	if f.Changed("ci") {
+		ov.CI = &o.ci
+	}
+	if f.Changed("fail-on") {
+		ov.FailOn = &o.failOn
 	}
 	return ov
 }
