@@ -3,6 +3,7 @@ package cli
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -106,7 +107,12 @@ func TestEdgeSubmodule(t *testing.T) {
 	// Running from inside the submodule analyses the submodule, not the parent.
 	out, err = execute(t, "analyse", filepath.Join(dir, "libs", "sub"), "--format", "json")
 	require.NoError(t, err)
-	assert.Contains(t, out, filepath.ToSlash(filepath.Join("libs", "sub")))
+	var doc struct {
+		Repository string `json:"repository"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &doc), out)
+	assert.True(t, strings.HasSuffix(filepath.ToSlash(doc.Repository), "/libs/sub"),
+		"want submodule root, got %s", doc.Repository)
 }
 
 func TestEdgeWindowsSeparators(t *testing.T) {
